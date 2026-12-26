@@ -4,15 +4,26 @@ import { Stack } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
-const NUM_ROWS = 24;
+const NUM_ROWS = 25;
 const NUM_COLS = 5;
-const KATHETER_ROW_INDEX = 15;
-const NOTARZT_ROW_INDEX = 14; // Notarzt row index
+const ANESTH_SPRECHSTUNDE_ROW_INDEX = 14;
+const NOTARZT_ROW_INDEX = 15;
+const KATHETER_ROW_INDEX = 16;
+const ITS_OA_ROW_INDEX = 17;
 const KATHETER_ROW_COLS = 10;
 
 // Helper: column count per row
 function getColumnCount(rowIdx: number): number {
   return rowIdx === KATHETER_ROW_INDEX ? KATHETER_ROW_COLS : NUM_COLS;
+}
+
+function getCellBackgroundColor(rowIdx: number, isGrayedOut: boolean): string {
+  if (isGrayedOut) return '#eeeeee';
+  if (rowIdx >= 13 && rowIdx <= 16) return '#f5f5f5';
+  if (rowIdx >= 0 && rowIdx <= 12) return '#e8f5e8';
+  if (rowIdx >= ITS_OA_ROW_INDEX && rowIdx <= 20) return '#fffacd';
+  if (rowIdx >= 21) return '#fce8e8';
+  return '#ffffff';
 }
 
 // Helper: create empty table with variable column counts
@@ -23,7 +34,12 @@ function createEmptyTable(): string[][] {
 // Helper: normalize arbitrary raw data into our shape (length NUM_ROWS and per-row column counts)
 function normalizeTableData(raw: unknown): string[][] {
   const result: string[][] = [];
-  const asArr = Array.isArray(raw) ? raw : [];
+  let asArr = Array.isArray(raw) ? raw : [];
+  // Existing databases may contain the old 24-row layout. Insert an empty
+  // Saal 10 row and shift URES/TUR and all following rows by one index.
+  if (asArr.length === 24) {
+    asArr = [...asArr.slice(0, 10), [], ...asArr.slice(10)];
+  }
   for (let r = 0; r < NUM_ROWS; r++) {
     const targetCols = getColumnCount(r);
     const row = Array.isArray(asArr[r]) ? asArr[r] : [];
@@ -48,8 +64,9 @@ const firstColumnEntries = [
   "Saal 7",
   "Saal 8",
   "Saal 9",
-  "URES / TUR",
-  "Herzkateter / Endo",
+  "Saal 10",
+  "TUR",
+  "HKL / Angio / Endo",
   "AWR / NFA / 1111",
   "Anäst. Sprechstunde",
   "Notarzt",
@@ -259,10 +276,11 @@ export default function EditTableScreen() {
           {Array.from({ length: cellsToRender }, (_, colIdx) => {
             const cellValue = row[colIdx] || '';
             const isGrayedOut = isNotarztRow && [0, 1, 3, 4].includes(colIdx); // Gray out specific cells
-            const isOperatingRoomRow = rowIdx >= 0 && rowIdx <= 11; // OP-Oberarzt (row 0) + Saal 1 to URES / TUR (rows 1-10) + Herzkateter / Endo (row 11)
+            const isOperatingRoomRow = rowIdx >= 0 && rowIdx <= 12; // OP-Oberarzt plus Saal 1 to HKL / Angio / Endo
+            const isNeutralGrayRow = rowIdx >= 13 && rowIdx <= 16; // AWR/NFA/1111 to Katheter u. Sprechstunde
             const isFirstRow = false; // No longer needed - OP-Oberarzt is now part of operating room rows
-            const isITSRow = rowIdx >= 16 && rowIdx <= 19; // ITS OA / OÄ to IMC (rows 16-19)
-            const isAnesthesiaRow = rowIdx >= 20; // All rows below IMC (anesthesia rows)
+            const isITSRow = rowIdx >= ITS_OA_ROW_INDEX && rowIdx <= 20; // ITS OA / OÄ to IMC
+            const isAnesthesiaRow = rowIdx >= 21; // All rows below IMC (anesthesia rows)
 
             return (
               <View key={colIdx} style={{ position: 'relative' }}>
@@ -278,10 +296,12 @@ export default function EditTableScreen() {
                       },
                     isGrayedOut && styles.grayedOutCell, // Apply gray-out style
                     isOperatingRoomRow && styles.operatingRoomCell, // Apply light green for operating rooms
+                    isNeutralGrayRow && styles.neutralGrayCell,
                     isFirstRow && styles.firstRowCell, // Apply light pink for first row
                     isITSRow && styles.itsRowCell, // Apply light yellow for ITS rows
                     isAnesthesiaRow && styles.anesthesiaRowCell, // Apply light pink for anesthesia rows
-                    layoutDimensions.isMobile && { fontSize: 10, paddingHorizontal: 2, paddingVertical: 4 }
+                    layoutDimensions.isMobile && { fontSize: 10, paddingHorizontal: 2, paddingVertical: 4 },
+                    { backgroundColor: getCellBackgroundColor(rowIdx, isGrayedOut) }
                   ]}
                   value={cellValue}
                   editable={canEdit && !isGrayedOut} // Disable editing for grayed-out cells
@@ -295,112 +315,22 @@ export default function EditTableScreen() {
                     handleCellValidate(rowIdx, colIdx);
                     // Spezielle Navigation für bestimmte Zeilen
                     if (canEdit) {
-                      // Spezielle Navigation für "Anästhesie Sprechstunde" (Index 13)
-                      if (rowIdx === 13) {
-                        // Für Montag (colIdx 0): springe zum ersten Katheter-Feld
-                        if (colIdx === 0) {
-                          const nextInputRef = inputRefs[15]?.[0]; // Erstes Katheter-Feld (Montag)
-                          nextInputRef?.focus();
-                        }
-                        // Für Dienstag (colIdx 1): springe zum dritten Katheter-Feld
-                        else if (colIdx === 1) {
-                          const nextInputRef = inputRefs[15]?.[2]; // Drittes Katheter-Feld (Mittwoch)
-                          nextInputRef?.focus();
-                        }
-                        // Für Mittwoch (colIdx 2): springe zum Notarzt-Feld
-                        else if (colIdx === 2) {
-                          const nextInputRef = inputRefs[14]?.[2]; // Notarzt Mittwoch
-                          nextInputRef?.focus();
-                        }
-                        // Für Donnerstag (colIdx 3): springe zum siebten Katheter-Feld
-                        else if (colIdx === 3) {
-                          const nextInputRef = inputRefs[15]?.[6]; // Siebtes Katheter-Feld (Index 6)
-                          nextInputRef?.focus();
-                        }
-                        // Für Freitag (colIdx 4): springe zum neunten Katheter-Feld
-                        else if (colIdx === 4) {
-                          const nextInputRef = inputRefs[15]?.[8]; // Neuntes Katheter-Feld (Index 8)
-                          nextInputRef?.focus();
-                        }
-                        // Für andere Tage: springe zum entsprechenden Katheter-Feld
-                        else {
-                          const nextInputRef = inputRefs[15]?.[colIdx]; // Entsprechendes Katheter-Feld
-                          nextInputRef?.focus();
-                        }
-                      }
-                      // Navigation von Notarzt (Index 14) zu Katheter u. Sprechstunde (Index 15)
-                      else if (rowIdx === 14) {
-                        // Für Mittwoch (colIdx 2): springe zum fünften Katheter-Feld
+                      if (rowIdx === ANESTH_SPRECHSTUNDE_ROW_INDEX) {
+                        const targetCol = colIdx === 0 ? 0 : colIdx === 1 ? 2 : colIdx === 3 ? 6 : colIdx === 4 ? 8 : colIdx;
                         if (colIdx === 2) {
-                          const nextInputRef = inputRefs[15]?.[4]; // Fünftes Katheter-Feld (Index 4)
-                          nextInputRef?.focus();
+                          inputRefs[NOTARZT_ROW_INDEX]?.[2]?.focus();
+                        } else {
+                          inputRefs[KATHETER_ROW_INDEX]?.[targetCol]?.focus();
                         }
-                        // Für alle anderen Tage: standard Navigation zu entsprechendem Katheter-Feld
-                        else {
-                          const nextInputRef = inputRefs[15]?.[colIdx];
-                          nextInputRef?.focus();
-                        }
-                      }
-                      // Spezielle Navigation für Katheter u. Sprechstunde (Index 15)
-                      else if (rowIdx === 15) {
-                        // Für Montag (colIdx 0): vom ersten Katheter-Feld zum zweiten
-                        if (colIdx === 0) {
-                          const nextInputRef = inputRefs[15]?.[1]; // Zweites Katheter-Feld (Dienstag)
-                          nextInputRef?.focus();
-                        }
-                        // Für Dienstag (colIdx 1): vom zweiten Katheter-Feld zu ITS OA Montag
-                        else if (colIdx === 1) {
-                          const nextInputRef = inputRefs[16]?.[0]; // ITS OA Montag
-                          nextInputRef?.focus();
-                        }
-                        // Für Mittwoch (colIdx 2): vom dritten Katheter-Feld zum vierten
-                        else if (colIdx === 2) {
-                          const nextInputRef = inputRefs[15]?.[3]; // Viertes Katheter-Feld (Donnerstag)
-                          nextInputRef?.focus();
-                        }
-                        // Für Donnerstag (colIdx 3): vom vierten Katheter-Feld zu ITS OA Dienstag
-                        else if (colIdx === 3) {
-                          const nextInputRef = inputRefs[16]?.[1]; // ITS OA Dienstag
-                          nextInputRef?.focus();
-                        }
-                        // Für Freitag (colIdx 4): vom fünften Katheter-Feld zu ITS OA entsprechend
-                        else if (colIdx === 4) {
-                          const nextInputRef = inputRefs[15]?.[5]; // Sechstes Katheter-Feld (Index 5)
-                          nextInputRef?.focus();
-                        }
-                        // Für Katheter-Feld 6 (colIdx 5): vom sechsten Katheter-Feld zu ITS OA Mittwoch
-                        else if (colIdx === 5) {
-                          const nextInputRef = inputRefs[16]?.[2]; // ITS OA Mittwoch
-                          nextInputRef?.focus();
-                        }
-                        // Für Katheter-Feld 7 (colIdx 6): vom siebten zum achten Katheter-Feld
-                        else if (colIdx === 6) {
-                          const nextInputRef = inputRefs[15]?.[7]; // Achtes Katheter-Feld (Index 7)
-                          nextInputRef?.focus();
-                        }
-                        // Für Katheter-Feld 8 (colIdx 7): vom achten Katheter-Feld zu ITS OA Donnerstag
-                        else if (colIdx === 7) {
-                          const nextInputRef = inputRefs[16]?.[3]; // ITS OA Donnerstag
-                          nextInputRef?.focus();
-                        }
-                        // Für Katheter-Feld 9 (colIdx 8): vom neunten zum zehnten Katheter-Feld
-                        else if (colIdx === 8) {
-                          const nextInputRef = inputRefs[15]?.[9]; // Zehntes Katheter-Feld (Index 9)
-                          nextInputRef?.focus();
-                        }
-                        // Für Katheter-Feld 10 (colIdx 9): vom zehnten Katheter-Feld zu ITS OA Freitag
-                        else if (colIdx === 9) {
-                          const nextInputRef = inputRefs[16]?.[4]; // ITS OA Freitag
-                          nextInputRef?.focus();
-                        }
-                        // Für weitere Spalten (falls vorhanden): standard Navigation zu ITS OA
-                        else {
-                          const nextInputRef = inputRefs[16]?.[colIdx];
-                          nextInputRef?.focus();
-                        }
-                      }
-                      // Standard-Navigation für alle anderen Zeilen
-                      else {
+                      } else if (rowIdx === NOTARZT_ROW_INDEX) {
+                        const targetCol = colIdx === 2 ? 4 : colIdx;
+                        inputRefs[KATHETER_ROW_INDEX]?.[targetCol]?.focus();
+                      } else if (rowIdx === KATHETER_ROW_INDEX) {
+                        const targetRowOrCol: Array<[number, number]> = [[KATHETER_ROW_INDEX, 1], [ITS_OA_ROW_INDEX, 0], [KATHETER_ROW_INDEX, 3], [ITS_OA_ROW_INDEX, 1], [KATHETER_ROW_INDEX, 5], [ITS_OA_ROW_INDEX, 2], [KATHETER_ROW_INDEX, 7], [ITS_OA_ROW_INDEX, 3], [KATHETER_ROW_INDEX, 9], [ITS_OA_ROW_INDEX, 4]];
+                        const [targetRow, targetCol] = targetRowOrCol[colIdx] || [ITS_OA_ROW_INDEX, colIdx];
+                        inputRefs[targetRow]?.[targetCol]?.focus();
+                      } else {
+                        // Standard-Navigation für alle anderen Zeilen
                         const nextRow = rowIdx + 1;
                         if (nextRow < NUM_ROWS) {
                           // Gehe zur nächsten Zelle nach unten in derselben Spalte
@@ -492,8 +422,8 @@ export default function EditTableScreen() {
   const handleCellValidate = (rowIdx: number, colIdx: number) => {
     if (!canEdit) return;
     
-    // Überprüfung NUR für Saal 1 bis AWR / NFA / 1111 (Zeilen 1-12)
-    const checkRows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    // Überprüfung NUR für Saal 1 bis AWR / NFA / 1111 (Zeilen 1-13)
+    const checkRows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
     if (!checkRows.includes(rowIdx)) return;
     
     // Schutz: falls Spalte in manchen Zeilen nicht existiert (variable Breite)
@@ -964,7 +894,7 @@ const styles = StyleSheet.create({
     color: "#000000" // Keep black text even when disabled
   },
   headerCell: {
-    backgroundColor: "#e0e0e0",
+    backgroundColor: "#d9d9d9", // Same gray as permanently disabled Notarzt fields
     fontWeight: "bold"
   },
   firstColHeader: {
@@ -1035,6 +965,9 @@ const styles = StyleSheet.create({
   },
   operatingRoomCell: {
     backgroundColor: "#e8f5e8", // Light green background for operating rooms
+  },
+  neutralGrayCell: {
+    backgroundColor: "#f5f5f5",
   },
   firstRowCell: {
     backgroundColor: "#fce8e8", // Light pink background for first row (OP-Oberarzt)
