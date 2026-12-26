@@ -377,7 +377,7 @@ export default function EditTableScreen() {
   const [canEdit, setCanEdit] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [lastModified, setLastModified] = useState<Date | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressSaveRef = useRef(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const tableRef = useRef(table);
