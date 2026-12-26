@@ -276,6 +276,7 @@ export default function EditTableScreen() {
           {Array.from({ length: cellsToRender }, (_, colIdx) => {
             const cellValue = row[colIdx] || '';
             const isGrayedOut = isNotarztRow && [0, 1, 3, 4].includes(colIdx); // Gray out specific cells
+            const isCellActive = canEdit && !isGrayedOut;
             const isOperatingRoomRow = rowIdx >= 0 && rowIdx <= 12; // OP-Oberarzt plus Saal 1 to HKL / Angio / Endo
             const isNeutralGrayRow = rowIdx >= 13 && rowIdx <= 16; // AWR/NFA/1111 to Katheter u. Sprechstunde
             const isFirstRow = false; // No longer needed - OP-Oberarzt is now part of operating room rows
@@ -283,7 +284,7 @@ export default function EditTableScreen() {
             const isAnesthesiaRow = rowIdx >= 21; // All rows below IMC (anesthesia rows)
 
             return (
-              <View key={colIdx} style={{ position: 'relative' }}>
+              <View key={colIdx} style={{ position: 'relative' }} pointerEvents={isCellActive ? 'auto' : 'none'}>
                 <TextInput
                   style={[
                     styles.cell, 
@@ -304,8 +305,8 @@ export default function EditTableScreen() {
                     { backgroundColor: getCellBackgroundColor(rowIdx, isGrayedOut) }
                   ]}
                   value={cellValue}
-                  editable={canEdit && !isGrayedOut} // Disable editing for grayed-out cells
-                  selectTextOnFocus={true}
+                  editable={isCellActive}
+                  selectTextOnFocus={isCellActive}
                   onChangeText={(value) => handleCellChange(rowIdx, colIdx, value)}
                   onKeyPress={(event) => {
                     const key = event.nativeEvent.key;
@@ -642,6 +643,7 @@ export default function EditTableScreen() {
   const inputRefs: Array<Array<TextInput | null>> = Array(NUM_ROWS).fill(null).map(() => []);
 
   const isNavigableCell = (rowIdx: number, colIdx: number) => {
+    if (!canEdit) return false;
     if (!inputRefs[rowIdx]?.[colIdx]) return false;
     if (rowIdx === NOTARZT_ROW_INDEX && [0, 1, 3, 4].includes(colIdx)) return false;
     return true;
