@@ -307,6 +307,13 @@ export default function EditTableScreen() {
                   editable={canEdit && !isGrayedOut} // Disable editing for grayed-out cells
                   selectTextOnFocus={true}
                   onChangeText={(value) => handleCellChange(rowIdx, colIdx, value)}
+                  onKeyPress={(event) => {
+                    const key = event.nativeEvent.key;
+                    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) {
+                      event.preventDefault?.();
+                      navigateWithArrowKey(rowIdx, colIdx, key);
+                    }
+                  }}
                   onEndEditing={() => {
                     handleCellValidate(rowIdx, colIdx);
                   }}
@@ -633,6 +640,38 @@ export default function EditTableScreen() {
   };
 
   const inputRefs: Array<Array<TextInput | null>> = Array(NUM_ROWS).fill(null).map(() => []);
+
+  const isNavigableCell = (rowIdx: number, colIdx: number) => {
+    if (!inputRefs[rowIdx]?.[colIdx]) return false;
+    if (rowIdx === NOTARZT_ROW_INDEX && [0, 1, 3, 4].includes(colIdx)) return false;
+    return true;
+  };
+
+  const navigateWithArrowKey = (rowIdx: number, colIdx: number, key: string) => {
+    let targetRow = rowIdx;
+    let targetCol = colIdx;
+
+    if (key === 'ArrowLeft') {
+      targetCol -= 1;
+    } else if (key === 'ArrowRight') {
+      targetCol += 1;
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const rowStep = key === 'ArrowUp' ? -1 : 1;
+      targetRow += rowStep;
+      while (targetRow >= 0 && targetRow < NUM_ROWS) {
+        if (isNavigableCell(targetRow, targetCol)) {
+          inputRefs[targetRow]?.[targetCol]?.focus();
+          return;
+        }
+        targetRow += rowStep;
+      }
+      return;
+    }
+
+    if (isNavigableCell(targetRow, targetCol)) {
+      inputRefs[targetRow]?.[targetCol]?.focus();
+    }
+  };
 
   // Beim Wechsel von bearbeitbar -> gesperrt (Logout/Timer) einmalig speichern
   const prevCanEditRef = useRef(canEdit);
