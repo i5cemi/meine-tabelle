@@ -9,7 +9,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "export:web": "cross-env EXPO_PUBLIC_BASE_URL=/meine-tabelle/ expo export --platform web --output-dir docs && node ./scripts/postexport-fix-paths.js"
+    "export:web": "cross-env EXPO_PUBLIC_BASE_URL=/meine-tabelle/ expo export --platform web --output-dir docs && node ./scripts/postexport-fix-paths.js",
+    "check:pre-push": "npx tsc --noEmit && npm run export:web && node ./scripts/check-export.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^14.1.0",
